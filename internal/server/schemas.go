@@ -50,8 +50,17 @@ func catalogDefs() map[string]any {
 				map[string]any{"required": []string{"remove"}, "properties": map[string]any{"remove": map[string]any{"const": true}}, "not": map[string]any{"required": []string{"value"}}},
 			},
 		},
+		// Optional input sources cannot supply historical scope or revision pointers.
+		"SourceInput": obj(map[string]any{
+			"kind": map[string]any{"type": "string", "enum": []string{"url", "publication", "self"}},
+			"key":  map[string]any{"type": "string", "pattern": "^$|^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
+			"url":  str(), "citation": str(),
+		}, "kind", "citation"),
 		"WorkspaceOperation": map[string]any{"oneOf": []any{
-			obj(map[string]any{"target": map[string]any{"type": "string", "enum": []string{"entity", "relation"}}, "action": map[string]any{"const": "delete"}, "id": ref("OperationID")}, "target", "action", "id"),
+			obj(map[string]any{"target": map[string]any{"const": "relation"}, "action": map[string]any{"const": "delete"}, "id": ref("OperationID"), "expected_version": map[string]any{"type": "integer", "minimum": 1}}, "target", "action", "id"),
+			workspaceLifecycleOperation("delete"),
+			workspaceLifecycleOperation("merge"),
+			workspaceLifecycleOperation("restore"),
 			obj(map[string]any{"target": map[string]any{"const": "entity"}, "action": map[string]any{"const": "content"}, "id": ref("OperationID"), "content_change": obj(map[string]any{"action": map[string]any{"enum": []string{"add", "replace", "delete"}}, "position": map[string]any{"type": "integer", "minimum": 0}, "inclusion": ref("Inclusion")}, "action", "position")}, "target", "action", "id", "content_change"),
 			obj(map[string]any{"target": map[string]any{"const": "entity"}, "action": map[string]any{"const": "create"}, "ref": ref("RefName"), "document": freeObject()}, "target", "action", "ref", "document"),
 			obj(map[string]any{"target": map[string]any{"const": "relation"}, "action": map[string]any{"const": "create"}, "ref": ref("RefName"), "document": freeObject()}, "target", "action", "ref", "document"),
@@ -61,6 +70,26 @@ func catalogDefs() map[string]any {
 		"OperationID": map[string]any{"anyOf": []any{uuidSchema(), map[string]any{"type": "string", "pattern": "^@local:[A-Za-z][A-Za-z0-9_-]{0,63}$"}}},
 		"RefName":     map[string]any{"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
 	}
+}
+
+func workspaceLifecycleOperation(action string) map[string]any {
+	props := map[string]any{
+		"target": map[string]any{"const": "entity"}, "action": map[string]any{"const": action},
+		"id":                 uuidSchema(),
+		"expected_version":   map[string]any{"type": "integer", "minimum": 1, "description": "Version of this entity, independent of the workspace version"},
+		"impact_fingerprint": map[string]any{"type": "string", "description": "Optional impact fingerprint returned by metafusion_lifecycle_impact"},
+		"sources":            arr(ref("SourceInput")),
+	}
+	required := []string{"target", "action", "id"}
+	switch action {
+	case "delete":
+		// A local delete can cancel a create in the same changeset.
+		props["id"] = ref("OperationID")
+	case "merge":
+		props["target_id"] = uuidSchema()
+		required = append(required, "target_id")
+	}
+	return obj(props, required...)
 }
 
 func workspaceUpdateOperation(target string) map[string]any {

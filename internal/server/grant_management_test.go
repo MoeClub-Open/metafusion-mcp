@@ -27,7 +27,7 @@ func TestPostgresUpdateGrantReusesCredential(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/api/auth/me":
-			writeJSON(w, 200, User{ID: g.UserID, Username: "owner", Permissions: []string{"catalog.entity.edit"}, TokenUse: "session"})
+			writeJSON(w, 200, User{ID: g.UserID, Username: "owner", Permissions: []string{"catalog.entity.edit", "catalog.entity.delete"}, TokenUse: "session"})
 		case r.Method == "PATCH" && r.URL.Path == "/api/auth/mcp-tokens/"+g.PATID:
 			patches.Add(1)
 			var in struct {
@@ -84,6 +84,29 @@ func TestPostgresUpdateGrantReusesCredential(t *testing.T) {
 	s.Handler().ServeHTTP(w, request)
 	if w.Code != 403 || patches.Load() != 2 {
 		t.Fatalf("unheld scope reached upstream: %d %s", w.Code, w.Body.String())
+	}
+	// An existing editor grant keeps its exact scopes until the user selects a
+	// lifecycle action. Holding entity delete does not permit relation delete.
+	for _, tc := range []struct {
+		scope  string
+		status int
+	}{
+		{"catalog.relation.delete", 403},
+		{"catalog.lifecycle.manage", 400},
+		{"catalog.entity.delete", 200},
+	} {
+		request = httptest.NewRequest("PATCH", upstream.URL+"/mcp/manage/api/grants/"+g.ID, strings.NewReader(mustJSON(map[string]any{"scopes": []string{tc.scope}})))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Origin", upstream.URL)
+		request.AddCookie(&http.Cookie{Name: "mf_session", Value: "session"})
+		w = httptest.NewRecorder()
+		s.Handler().ServeHTTP(w, request)
+		if w.Code != tc.status {
+			t.Fatalf("updating grant to %s: %d %s", tc.scope, w.Code, w.Body.String())
+		}
+	}
+	if patches.Load() != 3 || creations.Load() != 0 || !reflect.DeepEqual(lastPatched.Load(), []string{"mcp.connect", "catalog.entity.delete"}) {
+		t.Fatal("unexpected lifecycle delegation or credential replacement")
 	}
 }
 

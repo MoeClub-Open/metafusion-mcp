@@ -63,7 +63,13 @@ type User struct {
 	Banned      bool     `json:"banned"`
 }
 
-var supportedScopes = []string{"mcp.read", "mcp.web.write", "catalog.entity.edit", "catalog.relation.edit", "community.post.create", "community.post.moderate", "community.topic.pin", "community.report.review", "storage.asset.upload", "storage.asset.moderate", "auth.audit.read"}
+var supportedScopes = []string{
+	"mcp.read", "mcp.web.write", "catalog.entity.edit", "catalog.relation.edit",
+	// Each lifecycle action requires explicit consent, even for catalog editors.
+	"catalog.entity.delete", "catalog.entity.merge", "catalog.entity.restore", "catalog.relation.delete",
+	"community.post.create", "community.post.moderate", "community.topic.pin", "community.report.review",
+	"storage.asset.upload", "storage.asset.moderate", "auth.audit.read",
+}
 var errUpstreamUnavailable = errors.New("upstream_unavailable")
 
 // Local scopes are consented and enforced by MCP, never included in a platform PAT.

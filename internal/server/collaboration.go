@@ -60,7 +60,7 @@ func (s *Server) addCollaborationTools() {
 		{"workspace_get", "GET", "/api/catalog/workspaces/{id}", "workspace_id", "Read a workspace, its objects, dirty count, version and head_commit_id. Use this to recover an uncertain stage, push or rebase result before deciding whether to retry.", workspace(map[string]any{})},
 		{"workspace_edit", "PATCH", "/api/catalog/workspaces/{id}", "workspace_id", "Rename or archive a workspace with its expected version. Native ownership and collaboration permissions apply.", workspace(map[string]any{"expected_version": version(), "name": str(), "state": map[string]any{"type": "string", "enum": []string{"active", "archived"}}}, "expected_version")},
 		{"workspace_checkout", "POST", "/api/catalog/workspaces/{id}/checkout", "workspace_id", "Checkout main entity/relation snapshots into this server copy using expected_version. This updates only the workspace, never the main catalog.", workspace(map[string]any{"expected_version": version(), "entity_ids": ids(), "relation_ids": ids()}, "expected_version")},
-		{"workspace_stage", "PUT", "/api/catalog/workspaces/{id}/changes", "workspace_id", "Save 1-100 operations to the workspace working copy. Multiple calls and objects can be combined into one commit. No source, source_refs or candidate-review prerequisite. Create returns stable UUIDs in refs; use those UUIDs in later calls. CAS expected_version prevents overwriting concurrent collaborator edits.", workspaceStageSchema()},
+		{"workspace_stage", "PUT", "/api/catalog/workspaces/{id}/changes", "workspace_id", "Save 1-100 operations to the workspace working copy. Multiple calls and objects can be combined into one commit. No source, source_refs or candidate-review prerequisite. Create returns stable UUIDs in refs. Top-level expected_version guards the workspace. Preview entity delete, merge or restore with metafusion_lifecycle_impact. Each requires its own permission, as does deleting a catalog relation.", workspaceStageSchema()},
 		{"workspace_members", "PUT", "/api/catalog/workspaces/{id}/members", "workspace_id", "Set a workspace's collaborating user UUIDs with expected_version. The owner remains responsible; upstream checks who may edit membership.", workspace(map[string]any{"expected_version": version(), "user_ids": ids()}, "expected_version", "user_ids")},
 		{"workspace_commit", "POST", "/api/catalog/workspaces/{id}/commits", "workspace_id", "Commit all current workspace changes with a message and client-generated UUID id. Immutable authorship is recorded; main remains unchanged. Multiple commits may be pushed together. Keep the id and recover through metafusion_commit_get after an unknown outcome.", workspace(map[string]any{"id": uuidSchema(), "expected_version": version(), "message": message()}, "id", "expected_version", "message")},
 		{"workspace_commits", "GET", "/api/catalog/workspaces/{id}/commits", "workspace_id", "Read branch commits with record, author, RFC3339 creation-time and membership-state filters before pagination. state defaults to active; pending/integrated/replaced/all select retained branch memberships.", workspace(history(true))},
@@ -88,6 +88,20 @@ func (s *Server) addCollaborationTools() {
 			p["since"] = map[string]any{"type": "string", "format": "date-time"}
 			p["until"] = map[string]any{"type": "string", "format": "date-time"}
 			return obj(p, "record_id")
+		}()},
+		{"lifecycle_impact", "GET", "/api/catalog/entities/{id}/lifecycle-impact", "entity_id", "Preview deleting, merging or restoring an entity. Requires the corresponding catalog.entity action permission. Supply target_id only for merge. Follow pagination. Pass fingerprint as impact_fingerprint in a workspace stage operation to guard the preview, then commit and push.", func() map[string]any {
+			p := page()
+			p["page"] = map[string]any{"type": "integer", "minimum": 1, "description": "One-based page, mutually exclusive with offset"}
+			p["entity_id"] = uuidSchema()
+			p["action"] = map[string]any{"type": "string", "enum": []string{"delete", "merge", "restore"}}
+			p["target_id"] = uuidSchema()
+			schema := obj(p, "entity_id", "action")
+			schema["not"] = map[string]any{"required": []string{"page", "offset"}}
+			schema["oneOf"] = []any{
+				map[string]any{"properties": map[string]any{"action": map[string]any{"const": "merge"}}, "required": []string{"target_id"}},
+				map[string]any{"properties": map[string]any{"action": map[string]any{"enum": []string{"delete", "restore"}}}, "not": map[string]any{"required": []string{"target_id"}}},
+			}
+			return schema
 		}()},
 		{"catalog_head", "GET", "/api/catalog/head", "", "Read the official transactional catalog head.", obj(map[string]any{})},
 		{"catalog_history", "GET", "/api/catalog/history", "", "Read visible official integration checkpoints newest first. Filter by record, author and RFC3339 merge time before pagination.", obj(history(false))},

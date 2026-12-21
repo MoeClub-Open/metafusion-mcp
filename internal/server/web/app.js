@@ -322,6 +322,7 @@ const SCOPE_GROUPS = [
   { id: 'catalogRead', scopes: ['mcp.read'] },
   { id: 'web', scopes: ['mcp.web.write'] },
   { id: 'catalogEdit', scopes: ['catalog.entity.edit', 'catalog.relation.edit'] },
+  { id: 'catalogLifecycle', scopes: ['catalog.entity.delete', 'catalog.entity.merge', 'catalog.entity.restore', 'catalog.relation.delete'] },
   { id: 'community', scopes: ['community.post.create', 'community.post.moderate', 'community.topic.pin', 'community.report.review'] },
   { id: 'storage', scopes: ['storage.asset.upload', 'storage.asset.moderate'] },
   { id: 'audit', scopes: ['auth.audit.read'] },

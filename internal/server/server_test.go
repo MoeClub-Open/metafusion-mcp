@@ -36,6 +36,8 @@ func TestRequestedBusinessScopes(t *testing.T) {
 		{"omitted scopes offer minimal consent", "", []string{"mcp.read", "catalog.entity.edit"}, false},
 		{"wildcard only cannot be delegated", "*", nil, true},
 		{"management only cannot be delegated", "catalog.definitions.manage", nil, true},
+		{"lifecycle management cannot be delegated", "catalog.lifecycle.manage", nil, true},
+		{"editor grants stay unchanged", "catalog.entity.edit catalog.relation.edit", []string{"catalog.entity.edit", "catalog.relation.edit"}, false},
 		{"import submit only is rejected", "openid catalog.import.submit", nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -225,6 +227,12 @@ func TestMCPToolsThroughOfficialClient(t *testing.T) {
 			t.Fatalf("duplicate tool %s", tool.Name)
 		}
 		names[tool.Name] = true
+		if tool.Name == "metafusion_lifecycle_impact" && (tool.Annotations == nil || !tool.Annotations.ReadOnlyHint) {
+			t.Fatal("impact preview must be read-only")
+		}
+	}
+	if !names["metafusion_lifecycle_impact"] {
+		t.Error("missing lifecycle impact preview")
 	}
 	for _, name := range []string{"metafusion_workspace_create", "metafusion_workspace_list", "metafusion_workspace_get", "metafusion_workspace_edit", "metafusion_workspace_checkout", "metafusion_workspace_stage", "metafusion_workspace_members", "metafusion_workspace_commit", "metafusion_workspace_commits", "metafusion_workspace_push", "metafusion_workspace_rebase", "metafusion_pull_request_create", "metafusion_pull_request_list", "metafusion_pull_request_get", "metafusion_pull_request_edit", "metafusion_pull_request_merge", "metafusion_commit_get", "metafusion_api_call", "catalog_graph_read"} {
 		if !names[name] {

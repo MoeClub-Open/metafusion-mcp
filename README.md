@@ -20,6 +20,19 @@
 
 先创建或选定副本，再 checkout 目标条目。暂存可跨多次调用、多个条目和关系，commit 一并封存当前改动；副本可累积多次 commit 后 push。正式数据只在合并成功后变化。免审用户直接合入；普通用户的 push 返回 202、`applied=false` 和 PR。协作者与作者由原生 API 记录，合并者不会覆盖原作者。
 
+对正式记录的以下操作需要单独委托。OAuth 客户端按需申请，用户在授权页分别勾选。默认授权、已有连接和普通编辑权限均不会自动增加这些权限。`catalog.lifecycle.manage` 与 `*` 不可委托。
+
+| 工作副本操作 | 所需委托权限 |
+| --- | --- |
+| `target=entity, action=delete` | `catalog.entity.delete` |
+| `target=entity, action=merge`，`target_id` 为保留实体的 UUID | `catalog.entity.merge` |
+| `target=entity, action=restore` | `catalog.entity.restore` |
+| `target=relation, action=delete` | `catalog.relation.delete` |
+
+持有对应实体操作权限时，可用只读工具 `metafusion_lifecycle_impact` 预览影响，传入 `entity_id` 和 `action`，仅合并时必须提供 `target_id`。可用 `limit` 分页，`offset` 与从 1 开始的 `page` 二选一。
+
+在 `metafusion_workspace_stage` 的 `operations` 中以 `id` 指定记录，可用单项 `expected_version` 校验记录版本。实体操作还可将预览返回的 `fingerprint` 填入 `impact_fingerprint` 以校验影响范围，并按需提供来源 `sources`。顶层 `expected_version` 仍为必填的工作副本版本。暂存后照常提交并推送。
+
 修改现有副本或 PR 时传 `expected_version`，push/rebase/PR 合并还需 `expected_head`；冲突返回 `base/current/proposed`，通过 rebase 显式解决。commit/rebase 的 `id` 由 Agent 生成 UUID 并保留，遇到未知结果先读该 commit、副本或 PR，不能换 ID 重交。来源和查证不是编辑、提交或合并前置条件；既有出处可随资料保留。工作副本和提交直接由目录服务管理，MCP 不再另存待提交内容。
 
 MCP schema 2 需显式执行 `mcp -migrate`。旧 MCP 封存请求迁为只读 `mcp.archived_commit_proposals`，保留全部原始内容、所有者及原时间，包括已过期记录；不会自动应用到目录。需要取回旧内容时，运维在已配置服务环境执行以下命令，按所有者导出新 JSONL 文件（文件不可已存在，内容不会打印到日志）：

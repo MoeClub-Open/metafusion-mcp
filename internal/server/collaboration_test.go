@@ -35,6 +35,9 @@ func TestCollaborationToolsForwardNativeMethodsBodiesAndQueries(t *testing.T) {
 		{"pull_request_diff", "GET", "/pull-requests/" + gRelease + "/diff", map[string]any{"pull_request_id": gRelease, "target": "relation"}, nil, "target=relation"},
 		{"pull_request_commits", "GET", "/pull-requests/" + gRelease + "/commits", map[string]any{"pull_request_id": gRelease, "author_id": gOther, "limit": 1}, nil, "author_id=" + gOther + "&limit=1"},
 		{"record_revisions", "GET", "/entities/" + gTrack + "/revisions", map[string]any{"record_id": gTrack, "version": 125, "offset": 0}, nil, "offset=0&version=125"},
+		{"lifecycle_impact", "GET", "/entities/" + gTrack + "/lifecycle-impact", map[string]any{"entity_id": gTrack, "action": "merge", "target_id": gOther, "limit": 10, "offset": 30}, nil, "action=merge&limit=10&offset=30&target_id=" + gOther},
+		{"lifecycle_impact", "GET", "/entities/" + gTrack + "/lifecycle-impact", map[string]any{"entity_id": gTrack, "action": "delete"}, nil, "action=delete"},
+		{"lifecycle_impact", "GET", "/entities/" + gTrack + "/lifecycle-impact", map[string]any{"entity_id": gTrack, "action": "restore", "page": 2}, nil, "action=restore&page=2"},
 		{"workspace_rebase", "POST", "/workspaces/" + gWork + "/rebase", map[string]any{"workspace_id": gWork, "id": gTrack, "expected_version": 4, "expected_head": gOther, "onto_commit_id": gRelease, "order": []string{}}, map[string]any{"id": gTrack, "expected_version": 4, "expected_head": gOther, "onto_commit_id": gRelease, "order": []string{}}, ""},
 		{"workspace_version", "POST", "/workspaces/" + gWork + "/version", map[string]any{"workspace_id": gWork, "id": gTrack, "expected_version": 4, "expected_head": gOther, "operation": "merge", "commit_ids": []string{gRelease}, "resolutions": []any{map[string]any{"commit_id": gRelease, "target": "entity", "id": gWork, "pointer": "/title", "current_version": 1, "value": "Merged"}}}, map[string]any{"id": gTrack, "expected_version": 4, "expected_head": gOther, "operation": "merge", "commit_ids": []string{gRelease}, "resolutions": []any{map[string]any{"commit_id": gRelease, "target": "entity", "id": gWork, "pointer": "/title", "current_version": 1, "value": "Merged"}}}, ""},
 		{"workspace_push", "POST", "/workspaces/" + gWork + "/push", map[string]any{"workspace_id": gWork, "expected_version": 4, "expected_head": gTrack, "title": "提案"}, map[string]any{"expected_version": 4, "expected_head": gTrack, "title": "提案"}, ""},
@@ -71,7 +74,11 @@ func TestCollaborationToolsForwardNativeMethodsBodiesAndQueries(t *testing.T) {
 			}))
 			defer up.Close()
 			s := New(testConfig(up.URL), nil)
-			ctx := principalContext(Principal{PAT: "mfp_collaborator", Grant: Grant{UserID: "collaborator", Scopes: []string{"catalog.entity.edit"}}})
+			scope := "catalog.entity.edit"
+			if tc.name == "lifecycle_impact" {
+				scope = "catalog.entity." + tc.args["action"].(string)
+			}
+			ctx := principalContext(Principal{PAT: "mfp_collaborator", Grant: Grant{UserID: "collaborator", Scopes: []string{scope}}})
 			r, e := connect(t, s, ctx).CallTool(ctx, &mcp.CallToolParams{Name: "metafusion_" + tc.name, Arguments: tc.args})
 			if e != nil {
 				t.Fatal(e)
@@ -80,6 +87,63 @@ func TestCollaborationToolsForwardNativeMethodsBodiesAndQueries(t *testing.T) {
 			data, _ := m["data"].(map[string]any)
 			if r.IsError || m["ok"] != true || m["status"] != float64(202) || data["applied"] != false || data["source_head_id"] != gTrack || calls.Load() != 1 {
 				t.Fatal("native receipt changed or request replayed", m, calls.Load())
+			}
+		})
+	}
+}
+
+func TestLifecycleScopeAloneSupportsWorkspaceProtocol(t *testing.T) {
+	for _, tc := range []struct{ target, action string }{
+		{"entity", "delete"}, {"entity", "merge"}, {"entity", "restore"}, {"relation", "delete"},
+	} {
+		scope := "catalog." + tc.target + "." + tc.action
+		t.Run(scope, func(t *testing.T) {
+			scopes, err := requestedBusinessScopes(scope + " catalog.lifecycle.manage *")
+			if err != nil || !reflect.DeepEqual(scopes, []string{scope}) {
+				t.Fatalf("scope changed during consent: %v, %v", scopes, err)
+			}
+			op := map[string]any{"target": tc.target, "action": tc.action, "id": gTrack, "expected_version": 9}
+			if tc.action == "merge" {
+				op["target_id"] = gOther
+				op["impact_fingerprint"] = "preview"
+				op["sources"] = []any{map[string]any{"kind": "publication", "citation": "Booklet"}}
+			}
+			var stages atomic.Int32
+			up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") != "Bearer mfp_delegated" {
+					t.Error("missing delegated identity")
+				}
+				if r.Method == "PUT" && r.URL.Path == "/api/catalog/workspaces/"+gWork+"/changes" {
+					stages.Add(1)
+					var body any
+					want := map[string]any{"expected_version": 2, "operations": []any{op}}
+					if err := json.NewDecoder(r.Body).Decode(&body); err != nil || !reflect.DeepEqual(body, roundTrip(want)) {
+						t.Errorf("lifecycle operation changed: %v", body)
+					}
+				}
+				writeJSON(w, 200, map[string]any{"applied": false})
+			}))
+			defer up.Close()
+			ctx := principalContext(Principal{PAT: "mfp_delegated", Grant: Grant{UserID: "u", Scopes: scopes}})
+			cs := connect(t, New(testConfig(up.URL), nil), ctx)
+			for _, step := range []struct {
+				name string
+				args map[string]any
+			}{
+				{"workspace_create", map[string]any{"id": gWork}},
+				{"workspace_checkout", map[string]any{"workspace_id": gWork, "expected_version": 1, tc.target + "_ids": []string{gTrack}}},
+				{"workspace_stage", map[string]any{"workspace_id": gWork, "expected_version": 2, "operations": []any{op}}},
+				{"workspace_commit", map[string]any{"workspace_id": gWork, "expected_version": 3, "id": gMedium, "message": scope}},
+				{"workspace_push", map[string]any{"workspace_id": gWork, "expected_version": 4, "expected_head": gMedium}},
+				{"pull_request_create", map[string]any{"workspace_id": gWork, "expected_version": 4, "expected_head": gMedium}},
+			} {
+				res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "metafusion_" + step.name, Arguments: step.args})
+				if err != nil || res.IsError || structured(t, res)["ok"] != true {
+					t.Fatalf("%s failed with delegated scope: %v, %v", step.name, err, res)
+				}
+			}
+			if stages.Load() != 1 {
+				t.Fatalf("expected exactly one workspace stage, got %d", stages.Load())
 			}
 		})
 	}
@@ -283,11 +347,23 @@ func TestCollaborationToolValidationDoesNotReachUpstream(t *testing.T) {
 	s.HTTP.Transport = transport
 	ctx := principalContext(Principal{PAT: "mfp_edit"})
 	cs := connect(t, s, ctx)
+	stage := func(op map[string]any) map[string]any {
+		return map[string]any{"workspace_id": gWork, "expected_version": 4, "operations": []any{op}}
+	}
 	for _, tc := range []struct {
 		tool string
 		args map[string]any
 	}{
 		{"workspace_push", map[string]any{"workspace_id": gWork, "expected_version": 4}},
+		{"lifecycle_impact", map[string]any{"entity_id": gWork, "action": "merge"}},
+		{"lifecycle_impact", map[string]any{"entity_id": gWork, "action": "delete", "target_id": gOther}},
+		{"lifecycle_impact", map[string]any{"entity_id": gWork, "action": "restore", "limit": 101}},
+		{"lifecycle_impact", map[string]any{"entity_id": gWork, "action": "restore", "page": 1, "offset": 0}},
+		{"workspace_stage", stage(map[string]any{"target": "entity", "action": "merge", "id": gOther})},
+		{"workspace_stage", stage(map[string]any{"target": "entity", "action": "restore", "id": gOther, "target_id": gWork})},
+		{"workspace_stage", stage(map[string]any{"target": "entity", "action": "delete", "id": gOther, "expected_version": 0})},
+		{"workspace_stage", stage(map[string]any{"target": "entity", "action": "delete", "id": gOther, "sources": []any{map[string]any{"kind": "self", "citation": "note", "scope": "commit"}}})},
+		{"workspace_stage", stage(map[string]any{"target": "relation", "action": "delete", "id": gOther, "impact_fingerprint": "unrelated"})},
 		{"workspace_commit", map[string]any{"workspace_id": gWork, "id": gOther, "expected_version": 4, "message": "  "}},
 		{"workspace_stage", map[string]any{"workspace_id": gWork, "expected_version": 0, "operations": []any{}}},
 		{"workspace_stage", map[string]any{"workspace_id": gWork, "expected_version": 4, "operations": []any{map[string]any{"target": "entity", "action": "create", "id": gOther, "document": map[string]any{"kind": "work", "title": "No supplied id"}}}}},

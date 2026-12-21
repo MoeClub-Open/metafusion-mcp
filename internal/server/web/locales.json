@@ -37,6 +37,10 @@
         "title": "目录编辑",
         "description": "创建、修改条目与关系"
       },
+      "catalogLifecycle": {
+        "title": "目录生命周期",
+        "description": "删除、合并、恢复实体或删除关系"
+      },
       "community": {
         "title": "社区",
         "description": "评论、举报与审核"
@@ -66,6 +70,22 @@
       "catalog.relation.edit": {
         "name": "编辑实体关系",
         "purpose": "建立或调整实体之间的关系"
+      },
+      "catalog.entity.delete": {
+        "name": "删除目录实体",
+        "purpose": "通过工作副本将正式实体标记为已删除"
+      },
+      "catalog.entity.merge": {
+        "name": "合并目录实体",
+        "purpose": "通过工作副本将重复实体合并到指定目标"
+      },
+      "catalog.entity.restore": {
+        "name": "恢复目录实体",
+        "purpose": "通过工作副本恢复已删除的实体"
+      },
+      "catalog.relation.delete": {
+        "name": "删除实体关系",
+        "purpose": "通过工作副本删除正式目录中的关系"
       },
       "community.post.create": {
         "name": "发帖",
@@ -200,6 +220,10 @@
         "title": "Catalog edit",
         "description": "Create and modify entities and relations"
       },
+      "catalogLifecycle": {
+        "title": "Catalog lifecycle",
+        "description": "Delete, merge or restore entities and delete relations"
+      },
       "community": {
         "title": "Community",
         "description": "Posts, reports, and moderation"
@@ -229,6 +253,22 @@
       "catalog.relation.edit": {
         "name": "Edit entity relations",
         "purpose": "Create or adjust relations between entities"
+      },
+      "catalog.entity.delete": {
+        "name": "Delete catalog entities",
+        "purpose": "Mark existing entities as deleted through a workspace"
+      },
+      "catalog.entity.merge": {
+        "name": "Merge catalog entities",
+        "purpose": "Merge duplicate entities into a specified target through a workspace"
+      },
+      "catalog.entity.restore": {
+        "name": "Restore catalog entities",
+        "purpose": "Restore deleted entities through a workspace"
+      },
+      "catalog.relation.delete": {
+        "name": "Delete catalog relations",
+        "purpose": "Remove existing relations through a workspace"
       },
       "community.post.create": {
         "name": "Create posts",
@@ -363,6 +403,10 @@
         "title": "目錄編輯",
         "description": "建立、修改條目與關係"
       },
+      "catalogLifecycle": {
+        "title": "目錄生命週期",
+        "description": "刪除、合併、還原實體或刪除關係"
+      },
       "community": {
         "title": "社群",
         "description": "留言、檢舉與審核"
@@ -392,6 +436,22 @@
       "catalog.relation.edit": {
         "name": "編輯實體關係",
         "purpose": "建立或調整實體之間的關係"
+      },
+      "catalog.entity.delete": {
+        "name": "刪除目錄實體",
+        "purpose": "透過工作副本將正式實體標記為已刪除"
+      },
+      "catalog.entity.merge": {
+        "name": "合併目錄實體",
+        "purpose": "透過工作副本將重複實體合併至指定目標"
+      },
+      "catalog.entity.restore": {
+        "name": "還原目錄實體",
+        "purpose": "透過工作副本還原已刪除的實體"
+      },
+      "catalog.relation.delete": {
+        "name": "刪除實體關係",
+        "purpose": "透過工作副本刪除正式目錄中的關係"
       },
       "community.post.create": {
         "name": "發文",
@@ -526,6 +586,10 @@
         "title": "カタログ編集",
         "description": "エントリと関係の作成・変更"
       },
+      "catalogLifecycle": {
+        "title": "カタログのライフサイクル",
+        "description": "実体の削除・統合・復元と関係の削除"
+      },
       "community": {
         "title": "コミュニティ",
         "description": "投稿・通報・モデレーション"
@@ -555,6 +619,22 @@
       "catalog.relation.edit": {
         "name": "関係の編集",
         "purpose": "実体間の関係を作成・調整する"
+      },
+      "catalog.entity.delete": {
+        "name": "カタログ実体の削除",
+        "purpose": "作業コピーを通じて既存の実体を削除済みにする"
+      },
+      "catalog.entity.merge": {
+        "name": "カタログ実体の統合",
+        "purpose": "作業コピーを通じて重複する実体を指定した実体に統合する"
+      },
+      "catalog.entity.restore": {
+        "name": "カタログ実体の復元",
+        "purpose": "作業コピーを通じて削除済みの実体を復元する"
+      },
+      "catalog.relation.delete": {
+        "name": "関係の削除",
+        "purpose": "作業コピーを通じて既存の関係を削除する"
       },
       "community.post.create": {
         "name": "投稿の作成",
